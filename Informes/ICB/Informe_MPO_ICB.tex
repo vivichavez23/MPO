@@ -1,0 +1,354 @@
+% Options for packages loaded elsewhere
+\PassOptionsToPackage{unicode}{hyperref}
+\PassOptionsToPackage{hyphens}{url}
+\documentclass[
+]{article}
+\usepackage{xcolor}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb}
+\setcounter{secnumdepth}{5}
+\usepackage{iftex}
+\ifPDFTeX
+  \usepackage[T1]{fontenc}
+  \usepackage[utf8]{inputenc}
+  \usepackage{textcomp} % provide euro and other symbols
+\else % if luatex or xetex
+  \usepackage{unicode-math} % this also loads fontspec
+  \defaultfontfeatures{Scale=MatchLowercase}
+  \defaultfontfeatures[\rmfamily]{Ligatures=TeX,Scale=1}
+\fi
+\usepackage{lmodern}
+\ifPDFTeX\else
+  % xetex/luatex font selection
+\fi
+% Use upquote if available, for straight quotes in verbatim environments
+\IfFileExists{upquote.sty}{\usepackage{upquote}}{}
+\IfFileExists{microtype.sty}{% use microtype if available
+  \usepackage[]{microtype}
+  \UseMicrotypeSet[protrusion]{basicmath} % disable protrusion for tt fonts
+}{}
+\makeatletter
+\@ifundefined{KOMAClassName}{% if non-KOMA class
+  \IfFileExists{parskip.sty}{%
+    \usepackage{parskip}
+  }{% else
+    \setlength{\parindent}{0pt}
+    \setlength{\parskip}{6pt plus 2pt minus 1pt}}
+}{% if KOMA class
+  \KOMAoptions{parskip=half}}
+\makeatother
+\usepackage{graphicx}
+\makeatletter
+\newsavebox\pandoc@box
+\newcommand*\pandocbounded[1]{% scales image to fit in text height/width
+  \sbox\pandoc@box{#1}%
+  \Gscale@div\@tempa{\textheight}{\dimexpr\ht\pandoc@box+\dp\pandoc@box\relax}%
+  \Gscale@div\@tempb{\linewidth}{\wd\pandoc@box}%
+  \ifdim\@tempb\p@<\@tempa\p@\let\@tempa\@tempb\fi% select the smaller of both
+  \ifdim\@tempa\p@<\p@\scalebox{\@tempa}{\usebox\pandoc@box}%
+  \else\usebox{\pandoc@box}%
+  \fi%
+}
+% Set default figure placement to htbp
+\def\fps@figure{htbp}
+\makeatother
+\setlength{\emergencystretch}{3em} % prevent overfull lines
+\providecommand{\tightlist}{%
+  \setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}}
+\usepackage{afterpage}
+\usepackage{setspace}
+\onehalfspacing
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\renewcommand{\headrulewidth}{1pt} % Grosor de la línea de encabezado
+\fancyhead[L]{\textbf{Analisis estádistico del MPO}} % Contenido del encabezado izquierdo
+\fancyhead[R]{\thepage} % Número de página en el encabezado derecho
+\usepackage{microtype}
+\usepackage{titletoc}
+\renewcommand{\contentsname}{Tabla de contenido}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{geometry}
+\geometry{margin=1in}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{multirow}
+\usepackage{wrapfig}
+\usepackage{float}
+\usepackage{colortbl}
+\usepackage{pdflscape}
+\usepackage{tabu}
+\usepackage{threeparttable}
+\usepackage{threeparttablex}
+\usepackage[normalem]{ulem}
+\usepackage{makecell}
+\usepackage{xcolor}
+\usepackage{bookmark}
+\IfFileExists{xurl.sty}{\usepackage{xurl}}{} % add URL line breaks if available
+\urlstyle{same}
+\hypersetup{
+  hidelinks,
+  pdfcreator={LaTeX via pandoc}}
+
+\author{}
+\date{\vspace{-2.5em}}
+
+\begin{document}
+
+\newpage
+
+\begin{center}
+\textcolor{blue}{\Huge ANALISIS ESTADÍSTICO DEL MPO }
+\end{center}
+\vspace{1cm}
+\begin{center}
+\large Planeación y Programación de Operaciones
+\end{center}
+\vspace{1cm}
+\begin{center}
+jueves, 18 de septiembre de 2025
+\end{center}
+\vspace{1cm}
+\begin{flushleft}
+  ING. VIVIANA CHAVEZ  \hfill Profesional de Planeación y Programación
+\end{flushleft}
+\begin{center}
+    \vspace*{\fill}
+    \includegraphics[width=0.2\textwidth]{G:/Unidades compartidas/GM_OP_PLANEACIÓN_PROGRAMACIÓN/04 AUTOMATIZACION/08 InformePRG/Imagenes/logo_green.png} 
+    \vspace*{\fill}
+    
+    \small
+    ESTE DOCUMENTO ES PROPIEDAD DE GREEN MOVIL.
+    
+    TODA REPRODUCCIÓN PARCIAL O TOTAL Y TODA DIVULGACION DEBEN CONTAR CON LA AUTORIZACIÓN DE LA GERENCIA GENERAL.
+    
+    \textcolor{blue}{www.greenmovil.com.co}
+\end{center}
+\thispagestyle{empty}
+
+\pagenumbering{gobble}
+
+\afterpage{\clearpage \tableofcontents}
+
+\pagebreak
+\pagenumbering{arabic}
+
+\newpage
+
+\section{Introducción}\label{introducciuxf3n}
+
+Este informe presenta el análisis de los modelos predictivos que
+conforman el MPO.
+
+\begin{itemize}
+\tightlist
+\item
+  \emph{Modelo predictivo de ICB (Índice de Conductores por Bus)} se
+  utilizó un modelo Random Forest. Se incluyen estadísticas
+  descriptivas, métricas del modelo, importancia de variables y
+  conclusiones.
+\end{itemize}
+
+\section{Modelo ICB}\label{modelo-icb}
+
+\subsection{Análisis Estadístico
+Descriptivo}\label{anuxe1lisis-estaduxedstico-descriptivo}
+
+\subsubsection{Estadísticas
+Descriptivas}\label{estaduxedsticas-descriptivas}
+
+A continuación, se presentan las estadísticas descriptivas de las
+variables numéricas utilizadas en el análisis.
+
+\begin{longtable}[t]{lrrrr}
+\caption{\label{tab:unnamed-chunk-2}Estadísticas Descriptivas}\\
+\toprule
+  & Media & Desv. Est. & Mínimo & Máximo\\
+\midrule
+Buses & 158.35 & 38.12 & 73.00 & 200.00\\
+Horas\_ACT01 & 293397.09 & 203619.96 & 28800.00 & 1098000.00\\
+Horas\_ACT02 & 130030.43 & 62426.56 & 3600.00 & 403200.00\\
+Horas\_ACT03 & 94823.08 & 71359.57 & 3600.00 & 252000.00\\
+Horas\_ACT04 & 121545.51 & 100432.53 & 3600.00 & 972000.00\\
+\addlinespace
+Horas\_ACT05 & 119988.50 & 32687.92 & 25200.00 & 288000.00\\
+Horas\_ACT06 & 80857.95 & 85036.45 & 3600.00 & 576000.00\\
+Horas\_ACT07 & 38467.01 & 38894.26 & 3600.00 & 288000.00\\
+Horas\_Comerciales & 8899574.38 & 2242153.82 & 3864285.00 & 11647110.00\\
+Horas\_INC01 & 52604.25 & 61998.28 & 0.00 & 358800.00\\
+\addlinespace
+Horas\_LOG01 & 1006469.41 & 333229.65 & 172800.00 & 2404800.00\\
+Horas\_LOG02 & 226032.15 & 142436.62 & 28800.00 & 835200.00\\
+Horas\_Vacio & 343794.49 & 118922.18 & 118590.00 & 524775.00\\
+Kms\_Comerciales & 31949839.06 & 6314533.35 & 16521541.00 & 45784672.00\\
+Kms\_Vacio & 1569739.00 & 902586.09 & 435914.00 & 3327759.00\\
+\addlinespace
+Avg\_Produccion & 7.69 & 0.31 & 5.48 & 8.64\\
+Avg\_Descanso & 0.59 & 0.11 & 0.22 & 1.09\\
+Avg\_Amplitud & 8.26 & 0.36 & 5.69 & 9.36\\
+Planta & 468.39 & 45.93 & 339.00 & 568.00\\
+ICB & 3.19 & 1.06 & 1.90 & 6.99\\
+\bottomrule
+\end{longtable}
+
+\newpage
+
+\paragraph{Matriz de correlaciones}\label{matriz-de-correlaciones}
+
+Para evaluar las relaciones entre las variables numéricas del conjunto
+de datos, se calcularon los coeficientes de correlación de Pearson. La
+siguiente tabla presenta las correlaciones más fuertes (con valores
+absolutos mayores a 0.5), indicando la intensidad y dirección de las
+relaciones entre pares de variables. Estas correlaciones son relevantes
+para entender cómo factores como los kilómetros comerciales, las horas
+comerciales o el número de buses están asociados con el ICB. Un valor
+positivo indica que un aumento en una variable está asociado con un
+aumento en la otra, mientras que un valor negativo sugiere una relación
+inversa.
+
+\begin{table}[H]
+\centering
+\caption{\label{tab:unnamed-chunk-4}Correlaciones Más Fuertes (>|0.5|)}
+\centering
+\resizebox{\ifdim\width>\linewidth\linewidth\else\width\fi}{!}{
+\fontsize{10}{12}\selectfont
+\begin{tabular}[t]{llr}
+\toprule
+Variable 1 & Variable 2 & Correlación\\
+\midrule
+Buses & Horas\_Comerciales & 0.99\\
+Buses & Kms\_Comerciales & 0.99\\
+Horas\_Comerciales & Buses & 0.99\\
+Kms\_Comerciales & Buses & 0.99\\
+Kms\_Comerciales & Horas\_Comerciales & 0.98\\
+\addlinespace
+Horas\_Comerciales & Kms\_Comerciales & 0.98\\
+Avg\_Produccion & Avg\_Amplitud & 0.95\\
+Avg\_Amplitud & Avg\_Produccion & 0.95\\
+ICB & Kms\_Comerciales & -0.92\\
+Kms\_Comerciales & ICB & -0.92\\
+\addlinespace
+ICB & Buses & -0.90\\
+Buses & ICB & -0.90\\
+ICB & Horas\_Comerciales & -0.88\\
+Horas\_Vacio & Buses & 0.88\\
+Buses & Horas\_Vacio & 0.88\\
+\addlinespace
+Kms\_Comerciales & Horas\_Vacio & 0.88\\
+Horas\_Comerciales & ICB & -0.88\\
+Horas\_Vacio & Kms\_Comerciales & 0.88\\
+Horas\_Vacio & Horas\_Comerciales & 0.83\\
+Horas\_Comerciales & Horas\_Vacio & 0.83\\
+\addlinespace
+Horas\_Vacio & ICB & -0.83\\
+ICB & Horas\_Vacio & -0.83\\
+Kms\_Vacio & Horas\_Vacio & 0.73\\
+Horas\_Vacio & Kms\_Vacio & 0.73\\
+Avg\_Amplitud & Avg\_Descanso & 0.61\\
+\addlinespace
+Avg\_Descanso & Avg\_Amplitud & 0.61\\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\subsubsection{Modelado}\label{modelado}
+
+\paragraph{Dividir datos y crear
+modelo}\label{dividir-datos-y-crear-modelo}
+
+Para construir el modelo predictivo del ICB, los datos se dividieron en
+tres conjuntos: entrenamiento (70\%), prueba (20\%) y holdout (10\%). El
+conjunto de entrenamiento se usó para ajustar el modelo, el de prueba
+para evaluar su rendimiento durante la optimización, y el de holdout
+para una validación final independiente. Se seleccionaron las variables
+relevantes (`Kms\_Comerciales', `Horas\_Comerciales', `Planta', `Buses',
+`Horas\_Vacio', `Temporada', `TipoDia'), aplicando un preprocesamiento
+que incluye imputación de valores faltantes para variables numéricas y
+codificación one-hot para variables categóricas. El modelo Random Forest
+se optimizó mediante búsqueda en cuadrícula (GridSearchCV) para
+encontrar los mejores hiperparámetros, maximizando el coeficiente de
+determinación (R²).
+
+\begin{table}[H]
+\centering
+\caption{\label{tab:unnamed-chunk-6}Métricas del Modelo}
+\centering
+\resizebox{\ifdim\width>\linewidth\linewidth\else\width\fi}{!}{
+\fontsize{10}{12}\selectfont
+\begin{tabular}[t]{lrrr}
+\toprule
+Conjunto & MSE & MAE & R2\\
+\midrule
+Entrenamiento & 0.0002 & 0.0057 & 0.9998\\
+Prueba & 0.0011 & 0.0142 & 0.9990\\
+Holdout & 0.0027 & 0.0192 & 0.9976\\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{itemize}
+\tightlist
+\item
+  Mejores parámetros encontrados: 15, 2, 50
+\item
+  Mejor R² en validación cruzada: 0.9985
+\end{itemize}
+
+\paragraph{Importancia de Variables}\label{importancia-de-variables}
+
+Para identificar la importancia de las variables, se aplico el método
+SHAP. Interpretación de los Valores SHAP: Los valores SHAP (SHapley
+Additive exPlanations) miden la contribución de cada variable a las
+predicciones del modelo Random Forest para el ICB (Índice de Conductores
+por Bus). En el siguiente gráfico, cada barra representa una variable, y
+su longitud indica la magnitud promedio de su impacto en las
+predicciones. Las variables se ordenan de mayor a menor importancia, con
+las más influyentes en la parte superior.
+
+\pandocbounded{\includegraphics[keepaspectratio]{Informe_MPO_files/figure-latex/unnamed-chunk-8-1.pdf}}
+
+Figura 1: Gráfico SHAP mostrando el impacto de las variables en las
+predicciones.
+
+\subsubsection{Conclusiones}\label{conclusiones}
+
+El modelo Random Forest fue seleccionado para predecir el ICB debido a
+su capacidad para manejar relaciones no lineales entre las variables, su
+robustez frente a datos con ruido y su habilidad para modelar
+interacciones complejas entre características como los kilómetros
+comerciales, las horas comerciales y las variables categóricas
+(Temporada, TipoDia). Además, Random Forest permite evaluar la
+importancia de las variables, lo que facilitó la identificación de los
+factores clave que influyen en el ICB, como se observa en el análisis
+SHAP. La optimización de hiperparámetros mediante GridSearchCV aseguró
+un balance entre precisión y generalización, logrando un rendimiento
+sólido en los conjuntos de entrenamiento, prueba y holdout, con valores
+de R² que indican una buena capacidad predictiva.
+
+El modelo Random Forest predice el ICB con un R² de 0.9976 en el
+conjunto holdout, explicando aproximadamente el 99.76\% de la
+variabilidad de los datos no vistos.
+
+\begin{itemize}
+\tightlist
+\item
+  Interpretación:
+\end{itemize}
+
+Un R² \textgreater{} 0.7 indica un buen ajuste; valores menores sugieren
+ajustar hiperparámetros o incluir más variables. MSE y MAE bajos
+reflejan predicciones precisas.
+
+\begin{itemize}
+\tightlist
+\item
+  Recomendaciones:
+\end{itemize}
+
+Monitorear el rendimiento con nuevos datos.
+
+Reentrenar el modelo periódicamente para mantener su precisión.
+
+\end{document}

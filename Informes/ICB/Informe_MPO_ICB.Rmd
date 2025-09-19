@@ -1,0 +1,596 @@
+---
+output:
+  pdf_document:
+    number_sections: true
+    latex_engine: xelatex
+    keep_tex: true
+header-includes:
+  - \usepackage{afterpage}
+  - \usepackage{setspace}
+  - \onehalfspacing
+  - \usepackage{fancyhdr}
+  - \pagestyle{fancy}
+  - \fancyhf{}
+  - \renewcommand{\headrulewidth}{1pt} % Grosor de la línea de encabezado
+  - \fancyhead[L]{\textbf{Analisis estádistico del MPO}} % Contenido del encabezado izquierdo
+  - \fancyhead[R]{\thepage} % Número de página en el encabezado derecho
+  - \usepackage{microtype}
+  - \usepackage{titletoc}  # Paquete para modificar el título de la tabla de contenido
+  - \renewcommand{\contentsname}{Tabla de contenido}  # Cambia el título a español
+  - \usepackage{booktabs}
+  - \usepackage{longtable}
+  - \usepackage{geometry}
+  - \geometry{margin=1in}
+---
+
+```{r setup, include=FALSE}
+library(reticulate)
+library(knitr)
+library(ggplot2)
+library(dplyr)
+
+use_python("C:/Users/viviana.chavez/AppData/Local/Programs/Python/Python313/python.exe")
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+\newpage
+
+```{=tex}
+\begin{center}
+\textcolor{blue}{\Huge ANALISIS ESTADÍSTICO DEL MPO }
+\end{center}
+\vspace{1cm}
+\begin{center}
+\large Planeación y Programación de Operaciones
+\end{center}
+\vspace{1cm}
+\begin{center}
+`r format(Sys.Date(), '%A, %d de %B de %Y')`
+\end{center}
+\vspace{1cm}
+\begin{flushleft}
+  ING. VIVIANA CHAVEZ  \hfill Profesional de Planeación y Programación
+\end{flushleft}
+\begin{center}
+    \vspace*{\fill}
+    \includegraphics[width=0.2\textwidth]{G:/Unidades compartidas/GM_OP_PLANEACIÓN_PROGRAMACIÓN/04 AUTOMATIZACION/08 InformePRG/Imagenes/logo_green.png} 
+    \vspace*{\fill}
+    
+    \small
+    ESTE DOCUMENTO ES PROPIEDAD DE GREEN MOVIL.
+    
+    TODA REPRODUCCIÓN PARCIAL O TOTAL Y TODA DIVULGACION DEBEN CONTAR CON LA AUTORIZACIÓN DE LA GERENCIA GENERAL.
+    
+    \textcolor{blue}{www.greenmovil.com.co}
+\end{center}
+\thispagestyle{empty}
+
+```
+\pagenumbering{gobble}
+
+\afterpage{\clearpage \tableofcontents}
+
+```{=tex}
+\pagebreak
+\pagenumbering{arabic}
+```
+
+\newpage
+
+# Introducción
+
+Este informe presenta el análisis de los modelos predictivos que conforman el MPO.
+
+- *Modelo predictivo de ICB (Índice de Conductores por Bus)* se utilizó un modelo Random Forest. Se incluyen estadísticas descriptivas, métricas del modelo, importancia de variables y conclusiones.
+
+# Modelo ICB
+
+## Análisis Estadístico Descriptivo
+
+### Estadísticas Descriptivas
+
+A continuación, se presentan las estadísticas descriptivas de las variables numéricas utilizadas en el análisis.
+
+```{python, echo=FALSE, warning=FALSE, results = "hide"}
+import pandas as pd
+import numpy as np
+import sys
+from datetime import datetime, timedelta
+import psycopg2
+from sklearn.model_selection import train_test_split
+from sklearn.ensemble import RandomForestRegressor
+from sklearn.metrics import mean_squared_error, r2_score, mean_absolute_error
+from sklearn.preprocessing import OneHotEncoder
+from sklearn.compose import ColumnTransformer
+from sklearn.pipeline import Pipeline
+from sklearn.impute import SimpleImputer
+from sklearn.model_selection import GridSearchCV
+import joblib
+import shap
+import matplotlib.pyplot as plt
+import seaborn as sns
+import matplotlib.pyplot as plt
+import os
+from contextlib import redirect_stdout, redirect_stderr
+from io import StringIO
+
+# Initialize results dictionary
+results = {}
+
+# Configuración inicial y conexión a la base de datos
+def get_connection():
+    try:
+        conn = psycopg2.connect(
+            host="10.0.22.11",
+            database="GRMDW",
+            user="andres.castro",
+            password="4ndr3sc4str0.*",
+            port="5432"
+        )
+        return conn
+    except Exception as e:
+        print(f"Error al conectar a PostgreSQL: {e}")
+        raise
+
+# Cálculo de fechas relevantes
+def calculate_dates():
+    dias_ingles_espanol = {
+        'Monday': 'lunes', 'Tuesday': 'martes', 'Wednesday': 'miércoles',
+        'Thursday': 'jueves', 'Friday': 'viernes', 'Saturday': 'sábado', 'Sunday': 'domingo'
+    }
+    today = datetime.now()
+    dia_actual_ingles = today.strftime("%A")
+    dia_actual = dias_ingles_espanol.get(dia_actual_ingles, dia_actual_ingles)
+    dias_semana = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
+    
+    if dia_actual == "domingo":
+        dias_para_domingo = 7
+    else:
+        try:
+            dias_para_domingo = dias_semana.index("domingo") - dias_semana.index(dia_actual)
+        except ValueError:
+            print(f"Error: Día actual '{dia_actual}' no encontrado en la lista de días en español")
+            dias_para_domingo = 0
+    
+    semana_prg_domingo = today + timedelta(days=dias_para_domingo)
+    semana_prg_lunes = semana_prg_domingo - timedelta(days=6)
+    semana_actual = semana_prg_lunes.isocalendar()[1]
+    año_actual = semana_prg_lunes.year
+    ID_semana = f"{año_actual}{semana_actual}"
+    
+    return semana_prg_lunes, semana_prg_domingo, ID_semana
+
+# Carga de datos
+def load_data(semana_prg_lunes):
+    estacionalidad = pd.read_excel(
+        "G:\\Unidades compartidas\\GM_OP_PLANEACIÓN_PROGRAMACIÓN\\01 PROGRAMACION\\07 KM Planificado\\KM Planificado_Consolidado.xlsx"
+    )
+    estacionalidad = estacionalidad.drop_duplicates(subset=['Fecha', 'Temporada'], keep='first')
+    estacionalidad = estacionalidad.rename(columns={'Fecha': 'Date', 'Organizacion': 'Organization'})
+    estacionalidad['Organization'] = estacionalidad['Organization'].apply(
+        lambda x: "ZMOIII" if "III" in str(x) else ("ZMOV" if "V" in str(x) else x)
+    )
+    estacionalidad['Date'] = pd.to_datetime(estacionalidad['Date'], errors='coerce')
+
+    conn = get_connection()
+    dim_date_query = """
+    SELECT "Date", "DateType", "Year", "WeekOfYear", "Month" 
+    FROM public."DimDate" 
+    WHERE "Date" BETWEEN '2022-04-11'
+    AND CURRENT_DATE + (7 - EXTRACT(DOW FROM CURRENT_DATE))::int
+    """
+    dim_date = pd.read_sql(dim_date_query, conn)
+    dim_date['Date'] = pd.to_datetime(dim_date['Date'], errors='coerce')
+
+    resumen_prg_query = """
+    SELECT "Date", "Organization", "DriverCode", "IdentificationDocument", 
+           "DriverName", "IssueName", "BusinessDistance", "ProductionTime", "StartTime1",
+           "EndTime1", "Duration1", "Line1", "VehicleService1", "StartTime2", 
+           "EndTime2", "Duration2", "Line2", "VehicleService2", "StartTime3",
+           "EndTime3", "Duration3", "Line3", "VehicleService3"
+    FROM op."FactTablaResumenConductor"
+    WHERE "DriverCode" < 700000
+    """
+    resumen_prg = pd.read_sql(resumen_prg_query, conn)
+    resumen_prg['Date'] = pd.to_datetime(resumen_prg['Date'], errors='coerce')
+
+    resumen_prg['StartTime1'] = pd.to_datetime(resumen_prg['StartTime1'], errors='coerce')
+    resumen_prg['StartTime2'] = pd.to_datetime(resumen_prg['StartTime2'], errors='coerce')
+    resumen_prg['StartTime3'] = pd.to_datetime(resumen_prg['StartTime3'], errors='coerce')
+    resumen_prg['EndTime1'] = pd.to_datetime(resumen_prg['EndTime1'], errors='coerce')
+    resumen_prg['EndTime2'] = pd.to_datetime(resumen_prg['EndTime2'], errors='coerce')
+    resumen_prg['EndTime3'] = pd.to_datetime(resumen_prg['EndTime3'], errors='coerce')
+
+    resumen_prg['HoraInicio'] = resumen_prg[['StartTime1', 'StartTime2', 'StartTime3']].min(axis=1)
+    resumen_prg['HoraFin'] = resumen_prg[['EndTime1', 'EndTime2', 'EndTime3']].max(axis=1)
+    resumen_prg['Amplitud'] = resumen_prg['HoraFin'] - resumen_prg['HoraInicio']
+    resumen_prg['Amplitud'] = resumen_prg['Amplitud'].fillna(pd.Timedelta(0))
+
+    resumen_prg['Descanso'] = resumen_prg['StartTime2'] - resumen_prg['EndTime1']
+    resumen_prg['Descanso'] = resumen_prg['Descanso'].fillna(pd.Timedelta(0))
+
+    resumen_prg['Amplitud_Hrs'] = resumen_prg['Amplitud'].dt.total_seconds() / 3600
+    resumen_prg['Descanso_Hrs'] = resumen_prg['Descanso'].dt.total_seconds() / 3600
+    resumen_prg['Produccion_Hrs'] = resumen_prg['ProductionTime'] / 3600
+    resumen_prg['Produccion_Hrs'] = resumen_prg['Produccion_Hrs'].fillna(0)
+
+    resumen_prg['Amplitud_Clas'] = np.select([
+        (resumen_prg['Amplitud_Hrs'] == 0),
+        (resumen_prg['Amplitud_Hrs'] <= 7),
+        (resumen_prg['Amplitud_Hrs'] > 7) & (resumen_prg['Amplitud_Hrs'] <= 9),
+        (resumen_prg['Amplitud_Hrs'] > 9)
+    ], [0, 2, 3, 1], default=0)
+
+    resumen_prg['Descanso_Clas'] = np.select([
+        (resumen_prg['Amplitud_Hrs'] == 0),
+        (resumen_prg['Descanso_Hrs'] <= 1),
+        (resumen_prg['Descanso_Hrs'] > 1) & (resumen_prg['Descanso_Hrs'] <= 1.5),
+        (resumen_prg['Descanso_Hrs'] > 1.5)
+    ], [0, 2, 3, 1], default=0)
+
+    resumen_prg['Produccion_Clas'] = np.select([
+        (resumen_prg['Produccion_Hrs'] == 0),
+        (resumen_prg['Produccion_Hrs'] <= 7),
+        (resumen_prg['Produccion_Hrs'] > 7) & (resumen_prg['Produccion_Hrs'] <= 9),
+        (resumen_prg['Produccion_Hrs'] > 9)
+    ], [0, 2, 3, 1], default=0)
+
+    resumen_prg['PT'] = np.where(
+        resumen_prg['StartTime1'].isna(),
+        0,
+        np.where(resumen_prg['StartTime2'].notna(), 2, 1)
+    )
+
+    resumen_prg['ID'] = resumen_prg['Date'].astype(str) + resumen_prg['DriverCode'].astype(str)
+
+    resumen_prg['Turno'] = np.where(
+        resumen_prg['HoraInicio'].dt.strftime('%H:%M:%S') >= '13:00:00',
+        'Turno Tarde',
+        np.where(
+            resumen_prg['HoraFin'].dt.strftime('%H:%M:%S') <= '15:00:00',
+            'Turno Mañana',
+            'Turno Intermedio'
+        )
+    )
+    resumen_prg['Turno'] = resumen_prg['Turno'].fillna('No Aplica')
+
+    tabla_control_query = 'SELECT * FROM op."FactTablaControl"'
+    tabla_control = pd.read_sql(tabla_control_query, conn)
+    tabla_control['Date'] = pd.to_datetime(tabla_control['Date'], errors='coerce')
+    tabla_control['ProductionDistance'] = tabla_control['ProductionDistance'].fillna(0)
+
+    conditions = [
+        tabla_control['TaskType'].str.contains('OPRIMIR|SERVICIO|RELEVO|K3|L3|G3|H3|^KB3|^KA3|B3|^ACERCAMIENTO|STANDBY|PARADA', case=False, regex=True, na=False),
+        tabla_control['TaskType'].str.contains('VACÍO', case=False, regex=True, na=False),
+        tabla_control['TaskType'].str.contains('CARRO|TECNOM|MANTENIMIENTO|MTTO|ACT05', case=False, regex=True, na=False),
+        tabla_control['TaskType'].str.contains('ALISTAMIENTO|DISPONIBLE|N TM|DESPROG|ELECTROM|LOG01', case=False, regex=True, na=False),
+        tabla_control['CrewService'].str.contains('DISPONIBLE', case=False, regex=True, na=False),
+        tabla_control['TaskType'].str.contains('APOYO|SENIOR|BIENVENIDA|RUTA|LOG02', case=False, regex=True, na=False),
+        tabla_control['TaskType'].str.contains('PLAN DE ACTUALI', case=False, regex=True, na=False),
+        tabla_control['CrewService'].str.contains('ACTUALIZ', case=False, regex=True, na=False),
+        tabla_control['TaskType'].str.contains('GREEN|PUNTOS|ASCENSO|MODULO|ACT02', case=False, regex=True, na=False),
+        tabla_control['CrewService'].str.contains('HUMANA|PUNT|ASCENSO|INSTRUMENTO|SELECC|ENTREVI', case=False, regex=True, na=False),
+        tabla_control['TaskType'].str.contains('CELEBRACI|BIENESTAR|VIVIENDA|RIESGO|GRADUACI', case=False, regex=True, na=False),
+        tabla_control['CrewService'].str.contains('CELEBRACI|BIENESTAR|VIVIENDA|RIESGO|GRADUACI|CEREMO', case=False, regex=True, na=False),
+        tabla_control['TaskType'].str.contains('RECAP|SEG|ASSES|EXCELENCIA|TMSA|VELOCIDAD|ACTIVIDAD|ACT04', case=False, regex=True, na=False),
+        tabla_control['CrewService'].str.contains('CHARLA OPERA|RECAP|SEG|ASSES|TMSA|VELOCIDAD|ACCIDEN|INFRACC|OPERAD', case=False, regex=True, na=False),
+        tabla_control['TaskType'].str.contains('LABORALES|VOTAC|JORNADA', case=False, regex=True, na=False),
+        tabla_control['CrewService'].str.contains('VOTAC|LABORALES|VOTAC|JORNADA', case=False, regex=True, na=False),
+        tabla_control['TaskType'].str.contains('COCOLA|BRIGADISTAS|COPASS|BOTIQ|PERIODI|ACT07', case=False, regex=True, na=False),
+        tabla_control['CrewService'].str.contains('COCOLA|BRIGADISTAS|COPASS|BOTIQ|PERIODI|SIMULACRO', case=False, regex=True, na=False),
+        tabla_control['TaskType'].str.contains('RESTRINGIDO', case=False, regex=True, na=False),
+        tabla_control['CrewService'].str.contains('CAPACITACION|VACACIONES', case=False, regex=True, na=False),
+        tabla_control['CrewService'].str.contains('SANCION|LICENCIA', case=False, regex=True, na=False),
+        tabla_control['TaskType'].isna()
+    ]
+
+    choices = [
+        'Conduccion', 'Vacio', 'ACT05', 'LOG01', 'LOG01', 'LOG02', 'ACT01', 'ACT01',
+        'ACT02', 'ACT02', 'ACT03', 'ACT03', 'ACT04', 'ACT04', 'ACT06', 'ACT06',
+        'ACT07', 'ACT07', 'INC01', 'INC01', 'INC02', tabla_control['CrewService']
+    ]
+
+    tabla_control['Categoria'] = np.select(conditions, choices, default=tabla_control['TaskType'])
+
+    tc = tabla_control[tabla_control['Categoria'] != 'DESCANSO'].groupby(
+        ['Organization', 'Date', 'Categoria']
+    ).agg({
+        'TaskDuration': 'sum',
+        'Distance': 'sum',
+        'VehicleService': lambda x: x.nunique()
+    }).reset_index()
+
+    tc = tc.rename(columns={
+        'TaskDuration': 'Horas',
+        'Distance': 'Kms',
+        'VehicleService': 'Buses'
+    })
+
+    tc_pivoted = tc.pivot_table(
+        index=['Organization', 'Date'],
+        columns='Categoria',
+        values=['Horas', 'Kms', 'Buses'],
+        aggfunc='sum'
+    ).reset_index()
+
+    tc_pivoted.columns = [f"{col[0]}_{col[1]}" if col[1] else col[0] for col in tc_pivoted.columns]
+
+    columns_to_drop = [
+        'Buses_INC01', 'Buses_LOG01', 'Buses_LOG02', 'Buses_Vacio', 'Buses_ACT06',
+        'Buses_ACT02', 'Buses_INC02', 'Buses_ACT07', 'Buses_ACT04', 'Buses_ACT01',
+        'Buses_ACT03', 'Buses_ACT05', 'Kms_ACT06', 'Kms_ACT02', 'Kms_INC02',
+        'Kms_ACT07', 'Kms_ACT04', 'Kms_ACT01', 'Kms_ACT03', 'Kms_INC01',
+        'Kms_LOG01', 'Kms_LOG02', 'Kms_ACT05', 'Horas_INC02'
+    ]
+    tc_pivoted = tc_pivoted.drop(columns=[c for c in columns_to_drop if c in tc_pivoted.columns])
+
+    tc_pivoted = tc_pivoted.rename(columns={
+        'Buses_Conduccion': 'Buses',
+        'Kms_Conduccion': 'Kms_Comerciales',
+        'Horas_Conduccion': 'Horas_Comerciales'
+    })
+
+    planta = resumen_prg.groupby(['Organization', 'Date']).agg({
+        'IdentificationDocument': 'nunique'
+    }).reset_index().rename(columns={'IdentificationDocument': 'Planta'})
+    planta['Date'] = pd.to_datetime(planta['Date'], errors='coerce')
+
+    rp = resumen_prg[resumen_prg['IssueName'].str.contains('^FS|^FC|^FE', regex=True, na=False)]
+    rp = rp.groupby(['Organization', 'Date']).agg({
+        'Produccion_Hrs': 'mean',
+        'Descanso_Hrs': 'mean',
+        'Amplitud_Hrs': 'mean'
+    }).reset_index().rename(columns={
+        'Produccion_Hrs': 'Avg_Produccion',
+        'Descanso_Hrs': 'Avg_Descanso',
+        'Amplitud_Hrs': 'Avg_Amplitud'
+    })
+    rp['Date'] = pd.to_datetime(rp['Date'], errors='coerce')
+
+    datos = tc_pivoted.merge(rp, on=['Organization', 'Date'], how='left')
+    datos = datos.merge(
+        estacionalidad[['Organization', 'Date', 'Temporada', 'TipoDia']],
+        on=['Organization', 'Date'], how='left'
+    )
+    datos = datos.merge(planta, on=['Organization', 'Date'], how='left')
+
+    if 'Planta' not in datos.columns or 'Buses' not in datos.columns:
+        raise ValueError("Las columnas 'Planta' o 'Buses' no están presentes en el DataFrame datos.")
+
+    datos['ICB'] = datos['Planta'] / datos['Buses']
+
+    conn.close()
+    return datos
+
+# Cargar datos
+semana_prg_lunes, semana_prg_domingo, ID_semana = calculate_dates()
+datos = load_data(semana_prg_lunes)
+
+# Mostrar estadísticas descriptivas (transpuesta, solo mean, std, min, max)
+desc = datos.select_dtypes(include=np.number).describe().round(2).transpose()
+desc = desc[['mean', 'std', 'min', 'max']]  # Seleccionar solo las estadísticas deseadas
+results['desc'] = desc
+
+```
+
+```{r, echo=FALSE}
+# Formatear tabla en R para un estilo más limpio
+
+kable(py$results$desc, format = "latex", booktabs = TRUE, caption = "Estadísticas Descriptivas", longtable = TRUE, col.names = c("Media", "Desv. Est.", "Mínimo", "Máximo"))
+```
+
+\newpage
+
+#### Matriz de correlaciones
+
+Para evaluar las relaciones entre las variables numéricas del conjunto de datos, se calcularon los coeficientes de correlación de Pearson. La siguiente tabla presenta las correlaciones más fuertes (con valores absolutos mayores a 0.5), indicando la intensidad y dirección de las relaciones entre pares de variables. Estas correlaciones son relevantes para entender cómo factores como los kilómetros comerciales, las horas comerciales o el número de buses están asociados con el ICB. Un valor positivo indica que un aumento en una variable está asociado con un aumento en la otra, mientras que un valor negativo sugiere una relación inversa.
+
+```{python, echo = FALSE, warning=FALSE, results = "hide"}
+# Calcular correlaciones
+corr = datos.select_dtypes(include=np.number).corr().round(2)
+
+# Convertir la matriz en un DataFrame largo para filtrar pares
+corr_long = corr.stack().reset_index(name='Correlacion')
+corr_long = corr_long.rename(columns={'level_0': 'Variable1', 'level_1': 'Variable2'})
+
+# Filtrar correlaciones fuertes (abs > 0.5, excluyendo autocorrelaciones)
+umbral = 0.5  # Puedes ajustar este valor (ej. 0.7 para más estrictas)
+corr_strong = corr_long[(abs(corr_long['Correlacion']) > umbral) & (corr_long['Variable1'] != corr_long['Variable2'])]
+
+# Ordenar por valor absoluto descendente
+corr_strong = corr_strong.sort_values(by='Correlacion', key=abs, ascending=False).reset_index(drop=True)
+
+# Guardar en results para pasar a R
+results['corr_strong'] = corr_strong
+
+```
+
+```{r, echo=FALSE}
+# Mostrar la tabla en R con formato limpio
+kable(py$results$corr_strong, format = "latex", booktabs = TRUE, caption = "Correlaciones Más Fuertes (>|0.5|)", col.names = c("Variable 1", "Variable 2", "Correlación")) %>%
+  kableExtra::kable_styling(latex_options = c("HOLD_position", "scale_down"), font_size = 10)
+```
+
+### Modelado
+
+#### Dividir datos y crear modelo
+
+Para construir el modelo predictivo del ICB, los datos se dividieron en tres conjuntos: entrenamiento (70%), prueba (20%) y holdout (10%). El conjunto de entrenamiento se usó para ajustar el modelo, el de prueba para evaluar su rendimiento durante la optimización, y el de holdout para una validación final independiente. Se seleccionaron las variables relevantes ('Kms_Comerciales', 'Horas_Comerciales', 'Planta', 'Buses', 'Horas_Vacio', 'Temporada', 'TipoDia'), aplicando un preprocesamiento que incluye imputación de valores faltantes para variables numéricas y codificación one-hot para variables categóricas. El modelo Random Forest se optimizó mediante búsqueda en cuadrícula (GridSearchCV) para encontrar los mejores hiperparámetros, maximizando el coeficiente de determinación (R²).
+
+```{python, echo=FALSE, warning=FALSE, results = "hide"}
+# Dividir datos
+def split_data(data, holdout_size=0.1, test_size=0.2, random_state=42):
+    if 'ICB' not in data.columns:
+        raise ValueError("La columna 'ICB' no está presente en el DataFrame.")
+    
+    data = data.dropna(subset=['ICB'])
+    selected_features = ['Kms_Comerciales', 'Horas_Comerciales', 'Planta', 'Buses', 'Horas_Vacio', 'Temporada', 'TipoDia']
+    features = data[selected_features]
+    target = data['ICB']
+    
+    X_remaining, X_holdout, y_remaining, y_holdout = train_test_split(
+        features, target, test_size=holdout_size, random_state=random_state
+    )
+    X_train, X_test, y_train, y_test = train_test_split(
+        X_remaining, y_remaining, test_size=test_size / (1 - holdout_size), random_state=random_state
+    )
+    
+    return X_train, X_test, X_holdout, y_train, y_test, y_holdout
+
+# Crear modelo
+def create_model(datos):
+    if 'ICB' not in datos.columns:
+        raise ValueError("La columna 'ICB' no está presente en el DataFrame.")
+    
+    selected_features = ['Kms_Comerciales', 'Horas_Comerciales', 'Planta', 'Buses', 'Horas_Vacio']
+    categorical_cols = ['Temporada', 'TipoDia']
+    numerical_cols = [col for col in selected_features if col in datos.columns]
+
+    preprocessor = ColumnTransformer(
+        transformers=[
+            ('num', Pipeline([
+                ('imputer', SimpleImputer(strategy='mean')),
+                ('passthrough', 'passthrough')
+            ]), numerical_cols),
+            ('cat', OneHotEncoder(handle_unknown='ignore', sparse_output=False), categorical_cols)
+        ])
+    
+    pipeline = Pipeline(steps=[
+        ('preprocessor', preprocessor),
+        ('model', RandomForestRegressor(n_estimators=100, max_depth=10, min_samples_split=5, random_state=42))
+    ])
+    
+    return pipeline
+  
+# Entrenar y evaluar modelo, silenciando la salida
+with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
+    X_train, X_test, X_holdout, y_train, y_test, y_holdout = split_data(datos)
+    pipeline = create_model(datos)
+
+    param_grid = {
+        'model__n_estimators': [50, 100, 200],
+        'model__max_depth': [5, 10, 15],
+        'model__min_samples_split': [2, 5, 10]
+    }
+
+    grid_search = GridSearchCV(pipeline, param_grid, cv=5, scoring='r2', n_jobs=-1, verbose=0)
+    grid_search.fit(X_train, y_train)
+
+    best_pipeline = grid_search.best_estimator_
+
+    y_pred_train = best_pipeline.predict(X_train)
+    mse_train = mean_squared_error(y_train, y_pred_train)
+    mae_train = mean_absolute_error(y_train, y_pred_train)
+    r2_train = r2_score(y_train, y_pred_train)
+
+    y_pred_test = best_pipeline.predict(X_test)
+    mse_test = mean_squared_error(y_test, y_pred_test)
+    mae_test = mean_absolute_error(y_test, y_pred_test)
+    r2_test = r2_score(y_test, y_pred_test)
+
+    y_pred_holdout = best_pipeline.predict(X_holdout)
+    mse_holdout = mean_squared_error(y_holdout, y_pred_holdout)
+    mae_holdout = mean_absolute_error(y_holdout, y_pred_holdout)
+    r2_holdout = r2_score(y_holdout, y_pred_holdout)
+
+    # Guardar métricas
+    metrics = pd.DataFrame({
+        'Conjunto': ['Entrenamiento', 'Prueba', 'Holdout'],
+        'MSE': [mse_train, mse_test, mse_holdout],
+        'MAE': [mae_train, mae_test, mae_holdout],
+        'R2': [r2_train, r2_test, r2_holdout]
+    }).round(4)
+
+    results['metrics'] = metrics
+    results['best_params'] = grid_search.best_params_
+    results['best_score'] = grid_search.best_score_
+    results['r2_holdout'] = r2_holdout
+```
+
+```{r, echo=FALSE}
+kable(py$results$metrics, format = "latex", booktabs = TRUE, caption = "Métricas del Modelo") %>% 
+  kableExtra::kable_styling(latex_options = c("HOLD_position", "scale_down"), font_size = 10)
+```
+
+- Mejores parámetros encontrados: `r py$results$best_params`
+- Mejor R² en validación cruzada: `r round(py$results$best_score, 4)`
+
+#### Importancia de Variables
+
+Para identificar la importancia de las variables, se aplico el método SHAP. Interpretación de los Valores SHAP: Los valores SHAP (SHapley Additive exPlanations) miden la contribución de cada variable a las predicciones del modelo Random Forest para el ICB (Índice de Conductores por Bus). En el siguiente gráfico, cada barra representa una variable, y su longitud indica la magnitud promedio de su impacto en las predicciones. Las variables se ordenan de mayor a menor importancia, con las más influyentes en la parte superior.
+
+```{python, echo = FALSE, warning=FALSE, results = "hide"}
+# Calcular importancia de variables
+X_train_transformed = best_pipeline.named_steps['preprocessor'].transform(X_train)
+feature_names = best_pipeline.named_steps['preprocessor'].get_feature_names_out()
+X_train_transformed_df = pd.DataFrame(X_train_transformed, columns=feature_names)
+
+# Convertir X_train_transformed a un formato compatible con SHAP
+X_train_transformed_array = X_train_transformed.toarray() if hasattr(X_train_transformed, 'toarray') else X_train_transformed
+explainer = shap.TreeExplainer(best_pipeline.named_steps['model'], X_train_transformed_array)
+shap_values = explainer(X_train_transformed_array)
+
+model = best_pipeline.named_steps['model']
+feature_importances = model.feature_importances_
+feature_importance_df = pd.DataFrame({'Feature': feature_names, 'Importance': feature_importances})
+feature_importance_df = feature_importance_df.sort_values(by='Importance', ascending=False)
+
+results['feature_importance_df'] = feature_importance_df
+
+# Gráfico SHAP
+plt.figure(figsize=(6, 4))  # Tamaño más pequeño
+shap.summary_plot(shap_values, X_train_transformed_df, feature_names=feature_names, show=False)
+plt.savefig("shap_summary_plot.png", bbox_inches='tight', dpi=100)  # Reducir dpi
+plt.close()
+
+# Convertir valores SHAP a un DataFrame para R
+shap_values_array = shap_values.values  # Valores SHAP
+shap_df = pd.DataFrame(shap_values_array, columns=feature_names)
+
+# Calcular la importancia promedio absoluta de cada variable (como en el summary plot)
+shap_importance = pd.DataFrame({
+    'Feature': feature_names,
+    'Mean_Abs_SHAP': np.abs(shap_values_array).mean(axis=0)
+}).sort_values(by='Mean_Abs_SHAP', ascending=False)
+
+# Guardar los datos para R
+results['shap_df'] = shap_df  # Datos completos de SHAP
+results['shap_importance'] = shap_importance  # Importancia promedio
+
+_ = joblib.dump(best_pipeline, 'icb_predictor_model.pkl')
+```
+
+```{r, echo=FALSE, fig.height=4, fig.width=6}
+# Obtener el DataFrame de importancia SHAP
+shap_importance <- py$results$shap_importance
+
+# Gráfico de barras horizontales con la importancia promedio absoluta
+ggplot(shap_importance, aes(x = Mean_Abs_SHAP, y = reorder(Feature, Mean_Abs_SHAP))) +
+  geom_bar(stat = "identity", fill = "skyblue") +
+  labs(title = "Impacto de Variables (SHAP - Promedio Absoluto)", x = "Valor SHAP Promedio Absoluto", y = NULL) +
+  theme_minimal() +
+  theme(axis.text.y = element_text(size = 8),  # Reducir tamaño de etiquetas
+        axis.text.x = element_text(size = 8),
+        plot.title = element_text(size = 12),
+        axis.title = element_text(size = 10)) +
+  coord_cartesian(xlim = c(0, max(shap_importance$Mean_Abs_SHAP) * 1.1))
+```
+
+Figura 1: Gráfico SHAP mostrando el impacto de las variables en las predicciones.
+
+### Conclusiones
+
+El modelo Random Forest fue seleccionado para predecir el ICB debido a su capacidad para manejar relaciones no lineales entre las variables, su robustez frente a datos con ruido y su habilidad para modelar interacciones complejas entre características como los kilómetros comerciales, las horas comerciales y las variables categóricas (Temporada, TipoDia). Además, Random Forest permite evaluar la importancia de las variables, lo que facilitó la identificación de los factores clave que influyen en el ICB, como se observa en el análisis SHAP. La optimización de hiperparámetros mediante GridSearchCV aseguró un balance entre precisión y generalización, logrando un rendimiento sólido en los conjuntos de entrenamiento, prueba y holdout, con valores de R² que indican una buena capacidad predictiva.
+
+El modelo Random Forest predice el ICB con un R² de `r round(py$r2_holdout, 4)` en el conjunto holdout, explicando aproximadamente el `r round(py$r2_holdout * 100, 2)`% de la variabilidad de los datos no vistos.
+
+- Interpretación:
+
+Un R² > 0.7 indica un buen ajuste; valores menores sugieren ajustar hiperparámetros o incluir más variables.
+MSE y MAE bajos reflejan predicciones precisas.
+
+- Recomendaciones:
+
+Monitorear el rendimiento con nuevos datos.
+
+Reentrenar el modelo periódicamente para mantener su precisión.
